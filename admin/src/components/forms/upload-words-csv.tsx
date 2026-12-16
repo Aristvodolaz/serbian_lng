@@ -2,15 +2,7 @@
 
 import { useState, useRef } from 'react';
 import Papa from 'papaparse';
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3000';
-
-function getToken(): string | undefined {
-  return document.cookie
-    .split('; ')
-    .find((row) => row.startsWith('admin_access_token='))
-    ?.split('=')[1];
-}
+import { adminFetch } from '@/lib/client-api';
 
 export function UploadWordsCsv({ unitId }: { unitId?: string }) {
   const [loading, setLoading] = useState(false);
@@ -75,13 +67,8 @@ export function UploadWordsCsv({ unitId }: { unitId?: string }) {
         throw new Error('No valid data rows found in CSV');
       }
 
-      const token = getToken();
-      const res = await fetch(`${BACKEND_URL}/admin/words/bulk`, {
+      const res = await adminFetch('/admin/words/bulk', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({ words }),
       });
 

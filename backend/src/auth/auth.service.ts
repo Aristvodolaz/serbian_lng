@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { createHash } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { User } from '../users/entities/user.entity';
@@ -35,7 +36,7 @@ export class AuthService {
     });
     await this.userRepository.save(user);
 
-    return this.buildAuthResponse(user);
+    return this.issueTokens(user);
   }
 
   async login(dto: LoginDto): Promise<AuthResponseDto> {
@@ -49,7 +50,7 @@ export class AuthService {
       throw new UnauthorizedException('Account suspended');
     }
 
-    return this.buildAuthResponse(user);
+    return this.issueTokens(user);
   }
 
   async refresh(refreshToken: string): Promise<AuthResponseDto> {
@@ -64,11 +65,47 @@ export class AuthService {
 
     const user = await this.userRepository.findOne({ where: { id: payload.sub } });
     if (!user) throw new UnauthorizedException('User no longer exists');
+    if (user.banned) throw new UnauthorizedException('Account suspended');
 
-    return this.buildAuthResponse(user);
+    // Single active refresh token per user: the previous generation is still
+    // honoured so a concurrent refresh (second tab or device) that raced a
+    // rotation is not logged out; anything older is stale or stolen.
+    const hashed = this.hashToken(refreshToken);
+    if (hashed !== user.refreshTokenHash && hashed !== user.previousRefreshTokenHash) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    return this.issueTokens(user);
   }
 
-  private buildAuthResponse(user: User): AuthResponseDto {
+  // Logout revokes the refresh token so a stolen copy cannot outlive the
+  // session it came from. Best-effort: an unusable token still logs out.
+  async logout(refreshToken: string): Promise<void> {
+    let payload: { sub: string };
+    try {
+      payload = this.jwtService.verify(refreshToken, {
+        secret: process.env.JWT_REFRESH_SECRET ?? 'change-me-refresh-secret',
+      });
+    } catch {
+      return;
+    }
+
+    const user = await this.userRepository.findOne({ where: { id: payload.sub } });
+    if (!user) return;
+    const hashed = this.hashToken(refreshToken);
+    if (hashed !== user.refreshTokenHash && hashed !== user.previousRefreshTokenHash) return;
+
+    await this.userRepository.update(user.id, {
+      refreshTokenHash: null,
+      previousRefreshTokenHash: null,
+    });
+  }
+
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  private async issueTokens(user: User): Promise<AuthResponseDto> {
     const payload = { sub: user.id, email: user.email, role: user.role };
 
     const accessToken = this.jwtService.sign(payload, {
@@ -78,6 +115,11 @@ export class AuthService {
     const refreshToken = this.jwtService.sign(payload, {
       secret: process.env.JWT_REFRESH_SECRET ?? 'change-me-refresh-secret',
       expiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '30d',
+    });
+
+    await this.userRepository.update(user.id, {
+      refreshTokenHash: this.hashToken(refreshToken),
+      previousRefreshTokenHash: user.refreshTokenHash,
     });
 
     return { accessToken, refreshToken, user: UserResponseDto.fromEntity(user) };

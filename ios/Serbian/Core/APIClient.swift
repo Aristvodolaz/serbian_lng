@@ -58,6 +58,7 @@ final class APIClient {
     }
 
     var isAuthenticated: Bool { tokenStore.tokens != nil }
+    var currentRefreshToken: String? { tokenStore.tokens?.refreshToken }
 
     func store(_ tokens: AuthTokens) {
         tokenStore.save(tokens)
@@ -121,11 +122,15 @@ final class APIClient {
 
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 401 { throw APIError.unauthorized }
+            #if DEBUG
             print("[REČ]  ✗ \(http.statusCode) тело: \(Self.bodyPreview(data))")
+            #endif
             throw APIError.fromResponse(status: http.statusCode, data: data)
         }
 
+        #if DEBUG
         print("[REČ]  ← тело: \(Self.bodyPreview(data))")
+        #endif
         return data
     }
 

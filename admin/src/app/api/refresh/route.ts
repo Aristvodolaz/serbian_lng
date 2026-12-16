@@ -1,52 +1,59 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendPost } from '@/lib/api';
+import { setSessionCookies, clearSessionCookies } from '@/lib/session-cookies';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3000';
+function loggedOut(request: NextRequest): NextResponse {
+  return clearSessionCookies(NextResponse.redirect(new URL('/login', request.url)));
+}
 
 export async function GET(request: NextRequest) {
   const refreshToken = request.cookies.get('admin_refresh_token')?.value;
-  if (!refreshToken) {
-    return NextResponse.redirect(new URL('/login', request.url));
-  }
+  if (!refreshToken) return loggedOut(request);
 
   try {
-    const res = await fetch(`${BACKEND_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-      cache: 'no-store',
-    });
-
+    const res = await backendPost('/auth/refresh', { refreshToken });
+    if (res.status === 401) return loggedOut(request);
     if (!res.ok) {
+      // Backend trouble is not a session problem — keep the cookies so the
+      // next navigation retries the refresh instead of forcing a re-login.
       return NextResponse.redirect(new URL('/login', request.url));
     }
 
     const data = await res.json();
     let returnTo = request.nextUrl.searchParams.get('returnTo') || '/';
-
-    // returnTo might be a full URL or just a path — extract the pathname
     try {
-      returnTo = new URL(returnTo).pathname;
+      // Resolve against this origin so absolute and protocol-relative
+      // URLs (//evil.com) collapse to a same-origin path.
+      const resolved = new URL(returnTo, request.url);
+      returnTo = resolved.pathname + resolved.search;
     } catch {
-      // Not a full URL, use as-is
-    }
-
-    if (!returnTo.startsWith('/')) {
       returnTo = '/';
     }
 
-    const response = NextResponse.redirect(new URL(returnTo, request.url));
-    response.cookies.set('admin_access_token', data.accessToken, {
-      path: '/',
-      maxAge: 900,
-      sameSite: 'lax',
-    });
-    response.cookies.set('admin_refresh_token', data.refreshToken, {
-      path: '/',
-      maxAge: 2592000,
-      sameSite: 'lax',
-    });
-    return response;
+    return setSessionCookies(NextResponse.redirect(new URL(returnTo, request.url)), data);
   } catch {
     return NextResponse.redirect(new URL('/login', request.url));
+  }
+}
+
+// Same rotation as GET but for the in-place retry from adminFetch: JSON
+// response whose Set-Cookie the browser applies before the retried request.
+export async function POST(request: NextRequest) {
+  const fail = () =>
+    clearSessionCookies(NextResponse.json({ message: 'Session expired' }, { status: 401 }));
+
+  const refreshToken = request.cookies.get('admin_refresh_token')?.value;
+  if (!refreshToken) return fail();
+
+  try {
+    const res = await backendPost('/auth/refresh', { refreshToken });
+    if (res.status === 401) return fail();
+    if (!res.ok) {
+      // Backend trouble is not a session problem — keep the cookies.
+      return NextResponse.json({ message: 'Backend unavailable' }, { status: 502 });
+    }
+    return setSessionCookies(NextResponse.json({ ok: true }), await res.json());
+  } catch {
+    return NextResponse.json({ message: 'Backend unavailable' }, { status: 502 });
   }
 }

@@ -18,6 +18,9 @@ interface RecApi {
     @POST("auth/refresh")
     suspend fun refresh(@Body body: RefreshRequest): AuthResponse
 
+    @POST("auth/logout")
+    suspend fun logout(@Body body: RefreshRequest)
+
     @GET("users/me")
     suspend fun getMe(): UserDto
 

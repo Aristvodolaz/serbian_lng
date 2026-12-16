@@ -46,7 +46,9 @@ final class SessionStore {
             user = try await api.currentUser()
             phase = .signedIn
         } catch APIError.unauthorized {
-            api.signOut()
+            // The server just refused these tokens, so there is nothing to
+            // revoke — clear locally without the doomed logout call.
+            api.signOut(revoking: false)
             phase = .signedOut
         } catch {
             // A dead server shouldn't wipe a valid session — keep the learner in

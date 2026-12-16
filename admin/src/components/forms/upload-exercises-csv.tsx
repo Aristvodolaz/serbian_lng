@@ -2,8 +2,7 @@
 
 import { useState, useRef } from 'react';
 import Papa from 'papaparse';
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3000';
+import { adminFetch } from '@/lib/client-api';
 
 // Exercise type registry (backend/src/content/exercise-types.ts). The CSV type
 // column may also carry the legacy spellings from the pre-payload schema.
@@ -68,7 +67,6 @@ export function UploadExercisesCsv({
     setResult('');
 
     try {
-      const token = getToken();
       const text = await file.text();
       const { data, errors } = Papa.parse(text, {
         header: true,
@@ -83,16 +81,14 @@ export function UploadExercisesCsv({
       // Resolve the current lesson's unit cyrillic title so rows from another
       // unit with the same lesson title (e.g. "Бројеви" in both Бројеви and
       // Време) are not imported.
-      const unitRes = await fetch(`${BACKEND_URL}/admin/units/${unitId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const unitRes = await adminFetch(`/admin/units/${unitId}`);
       if (!unitRes.ok) throw new Error(`Failed to load unit (${unitRes.status})`);
       const unit = (await unitRes.json()) as { titleCyrillic?: string };
       const unitTitleCyr = unit?.titleCyrillic;
 
       // All words → cyrillic→word map (for wordId/audio/image) and a sorted
       // array (for deterministic distractors).
-      const words = await fetchAllWords(token);
+      const words = await fetchAllWords();
       const byCyr = new Map(words.map((w) => [w.cyrillic, w]));
       const sorted = [...words].sort((a, b) => a.cyrillic.localeCompare(b.cyrillic));
 
@@ -132,6 +128,13 @@ export function UploadExercisesCsv({
         const latin = row.latin?.trim() || '';
         const rowRu = row.translationRu?.trim();
         const rowEn = row.translationEn?.trim();
+
+        // A translation_choice answer built only from word/row translations
+        // would be blank if both sources are missing.
+        if (type !== 'fill_word' && !word && !rowRu && !rowEn) {
+          warnings.push(`Row ${i + 2}: "${cyrillic}" not found in dictionary and no translations, skipped`);
+          continue;
+        }
         const audioUrl = row.audioUrl?.trim() || word?.audioUrl || null;
         const imageUrl = row.imageUrl?.trim() || word?.imageUrl || null;
 
@@ -214,12 +217,8 @@ export function UploadExercisesCsv({
         throw new Error('No valid data rows found in CSV for this lesson');
       }
 
-      const res = await fetch(`${BACKEND_URL}/admin/exercises/bulk`, {
+      const res = await adminFetch('/admin/exercises/bulk', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({ exercises }),
       });
 
@@ -265,14 +264,12 @@ export function UploadExercisesCsv({
   );
 }
 
-async function fetchAllWords(token: string | undefined): Promise<Word[]> {
+async function fetchAllWords(): Promise<Word[]> {
   const words: Word[] = [];
   let page = 1;
   let totalPages = 1;
   do {
-    const res = await fetch(`${BACKEND_URL}/admin/words?page=${page}&limit=100`, {
-      headers: { Authorization: token ? `Bearer ${token}` : '' },
-    });
+    const res = await adminFetch(`/admin/words?page=${page}&limit=100`);
     if (!res.ok) throw new Error(`Failed to load words (${res.status})`);
     const body = await res.json();
     words.push(...((body.data ?? []) as Word[]));
@@ -280,11 +277,4 @@ async function fetchAllWords(token: string | undefined): Promise<Word[]> {
     page += 1;
   } while (page <= totalPages);
   return words;
-}
-
-function getToken(): string | undefined {
-  return document.cookie
-    .split('; ')
-    .find((row) => row.startsWith('admin_access_token='))
-    ?.split('=')[1];
 }

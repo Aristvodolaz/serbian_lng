@@ -27,10 +27,13 @@ const links = [
 export function Sidebar() {
   const pathname = usePathname();
 
-  const handleLogout = () => {
-    document.cookie = 'admin_access_token=; Path=/; Max-Age=0';
-    document.cookie = 'admin_refresh_token=; Path=/; Max-Age=0';
-    window.location.href = '/login';
+  // The session cookies are HttpOnly — only a server route can clear them.
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/logout', { method: 'POST' });
+    } finally {
+      window.location.href = '/login';
+    }
   };
 
   return (

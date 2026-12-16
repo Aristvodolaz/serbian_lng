@@ -258,7 +258,9 @@ struct SignInView: View {
                 .buttonStyle(.recPrimary)
                 .disabled(!canSubmit)
 
+                #if DEBUG
                 ServerAddressField()
+                #endif
             }
             .padding(.horizontal, Metrics.screenPadding)
             .padding(.top, Metrics.regular)

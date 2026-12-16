@@ -1,5 +1,18 @@
 export const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3000';
 
+// Shared by the login/refresh/logout routes: POST JSON to the backend.
+// shortcut: no client-IP forwarding — nginx appends this server's address as
+// the last XFF hop anyway, so admin-panel auth requests share one rate-limit
+// bucket (acceptable for a small admin base).
+export function backendPost(path: string, body: unknown): Promise<Response> {
+  return fetch(`${BACKEND_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+}
+
 export async function getAdminToken(): Promise<string | null> {
   const { cookies } = await import('next/headers');
   const cookieStore = await cookies();

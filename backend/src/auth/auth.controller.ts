@@ -30,4 +30,10 @@ export class AuthController {
   refresh(@Body() dto: RefreshDto): Promise<AuthResponseDto> {
     return this.authService.refresh(dto.refreshToken);
   }
+
+  @Post('logout')
+  @HttpCode(204)
+  logout(@Body() dto: RefreshDto): Promise<void> {
+    return this.authService.logout(dto.refreshToken);
+  }
 }

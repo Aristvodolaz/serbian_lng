@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3000';
+import { adminJson } from '@/lib/client-api';
 
 export function UpdateUserForm({
   userId,
@@ -14,33 +13,28 @@ export function UpdateUserForm({
   banned: boolean;
 }) {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
 
     const formData = new FormData(e.currentTarget);
     const newRole = formData.get('role') as string;
     const newBanned = formData.get('banned') === 'on';
 
-    try {
-      const token = document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('admin_access_token='))
-        ?.split('=')[1];
-
-      await fetch(`${BACKEND_URL}/admin/users/${userId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ role: newRole, banned: newBanned }),
-      });
+    const res = await adminJson(
+      `/admin/users/${userId}`,
+      { role: newRole, banned: newBanned },
+      'PATCH',
+    );
+    if (!res.ok) {
+      setError(res.message || 'Failed to save changes');
+    } else {
       window.location.reload();
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   return (
@@ -67,6 +61,7 @@ export function UpdateUserForm({
       >
         {loading ? 'Saving...' : 'Save Changes'}
       </button>
+      {error && <p className="text-sm text-red-600">{error}</p>}
     </form>
   );
 }

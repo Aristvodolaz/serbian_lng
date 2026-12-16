@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import * as fs from 'fs';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
@@ -29,7 +30,13 @@ function assertProductionEnv(): void {
 async function bootstrap() {
   assertProductionEnv();
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Exactly one reverse-proxy hop (nginx) sits in front of the API — trusting
+  // it makes req.ip resolve to the real client address for rate limiting.
+  // Raise the hop count if the proxy chain grows; direct exposure would make
+  // X-Forwarded-For spoofable, so the API must stay behind the proxy.
+  app.set('trust proxy', 1);
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -58,15 +65,19 @@ async function bootstrap() {
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
 
   // Kept in sync with the code on every boot — mobile client codegen can read this file directly.
   fs.writeFileSync('./openapi.json', JSON.stringify(document, null, 2));
 
+  // Swagger UI is a dev tool only — keep it off the production surface.
+  if (process.env.NODE_ENV !== 'production') {
+    SwaggerModule.setup('api/docs', app, document);
+  }
+
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
   // eslint-disable-next-line no-console
-  console.log(`REČ API listening on :${port} — docs at /api/docs`);
+  console.log(`REČ API listening on :${port}`);
 }
 
 bootstrap();

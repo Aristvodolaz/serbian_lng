@@ -4,11 +4,14 @@ import com.rec.app.data.local.TokenStore
 import com.rec.app.data.remote.RecApi
 import com.rec.app.data.remote.dto.AuthResponse
 import com.rec.app.data.remote.dto.LoginRequest
+import com.rec.app.data.remote.dto.RefreshRequest
 import com.rec.app.data.remote.dto.RegisterRequest
 import com.rec.app.domain.model.AuthException
 import com.rec.app.domain.repository.AuthRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import retrofit2.HttpException
 
@@ -34,8 +37,22 @@ class AuthRepositoryImpl(
     }.mapFailure()
 
     override suspend fun logout() {
+        // Local sign-out must survive a corrupted DataStore or dead network.
+        val refreshToken = try {
+            tokenStore.refreshToken.first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
         onSessionChanged()
         tokenStore.clear()
+        if (refreshToken != null) try {
+            api.logout(RefreshRequest(refreshToken))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     private suspend fun save(response: AuthResponse) {

@@ -13,9 +13,13 @@ enum AppConfiguration {
     private static let overrideKey = "rec.api.baseURL"
 
     static var baseURL: URL {
+        // Debug-only: a stale override must never redirect a release build
+        // (that is how a refresh token could be exfiltrated).
+        #if DEBUG
         if let override = overrideBaseURL {
             return override
         }
+        #endif
         if let string = Bundle.main.object(forInfoDictionaryKey: "RecAPIBaseURL") as? String,
            let url = URL(string: string), url.scheme != nil {
             return url

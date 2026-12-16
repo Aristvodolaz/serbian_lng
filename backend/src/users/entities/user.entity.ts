@@ -57,6 +57,16 @@ export class User {
   @Column({ default: false })
   banned: boolean;
 
+  // sha256 hash of the currently valid refresh token (single active session,
+  // rotation + revocation); null = no active session. The previous generation
+  // is still honoured so a concurrent refresh (second tab or device) that
+  // raced a rotation is not logged out; anything older is stale or stolen.
+  @Column({ type: 'varchar', nullable: true })
+  refreshTokenHash: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  previousRefreshTokenHash: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

@@ -256,7 +256,9 @@ struct SettingsSheet: View {
 
                     Divider().overlay(Palette.line)
 
+                    #if DEBUG
                     ServerAddressField()
+                    #endif
 
                     Button("Одјави се") {
                         session.signOut()

@@ -19,16 +19,16 @@ android {
 
     buildTypes {
         debug {
-            // Live dev server — plain HTTP (no TLS set up yet), reachable
-            // directly over WiFi/mobile data, no adb reverse/USB needed.
-            // Debug's cleartext allowance (src/debug/AndroidManifest.xml)
-            // covers this. Swap back to "http://localhost:3000/" + `adb
-            // reverse tcp:3000 tcp:3000` for local backend development.
-            buildConfigField("String", "BASE_URL", "\"http://13.143.151.170:3000/\"")
+            // Live dev server over HTTPS (domain rec-lng.ru). Debug's
+            // cleartext allowance (src/debug/AndroidManifest.xml) is still
+            // needed for the localhost fallback: swap to
+            // "http://localhost:3000/" + `adb reverse tcp:3000 tcp:3000`
+            // for local backend development.
+            buildConfigField("String", "BASE_URL", "\"https://api.rec-lng.ru/\"")
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "BASE_URL", "\"https://api.rec-app.example.com/\"")
+            buildConfigField("String", "BASE_URL", "\"https://api.rec-lng.ru/\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

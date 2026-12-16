@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
 import typeormConfig from './config/typeorm.config';
@@ -9,6 +9,7 @@ import { VocabularyModule } from './vocabulary/vocabulary.module';
 import { BadgesModule } from './badges/badges.module';
 import { AdminModule } from './admin/admin.module';
 import { HealthController } from './health.controller';
+import { RateLimitMiddleware } from './common/rate-limit.middleware';
 
 @Module({
   imports: [
@@ -26,4 +27,8 @@ import { HealthController } from './health.controller';
   ],
   controllers: [HealthController],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RateLimitMiddleware).forRoutes('auth');
+  }
+}

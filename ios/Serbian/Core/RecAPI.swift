@@ -57,7 +57,19 @@ final class RecAPI {
         return response
     }
 
-    func signOut() {
+    func signOut(revoking: Bool = true) {
+        // Best-effort server-side revocation, like Android: sign out locally
+        // immediately and let the logout call fail silently if offline.
+        // `revoking: false` skips the call when the server already rejected
+        // the tokens (restore's 401 path) — replaying them is pointless.
+        if let refreshToken = client.currentRefreshToken,
+           let request = try? APIRequest.post(
+               "auth/logout",
+               body: RefreshRequest(refreshToken: refreshToken),
+               authenticated: false
+           ) {
+            Task { _ = try? await client.send(request) }
+        }
         client.signOut()
     }
 

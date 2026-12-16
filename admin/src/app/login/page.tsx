@@ -6,8 +6,6 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3000';
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
@@ -18,7 +16,9 @@ export default function LoginPage() {
     const password = formData.get('password') as string;
 
     try {
-      const res = await fetch(`${BACKEND_URL}/auth/login`, {
+      // The server route proxies the login, verifies the admin role and
+      // sets HttpOnly cookies — the browser never sees the raw tokens.
+      const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -27,20 +27,6 @@ export default function LoginPage() {
       if (!res.ok) {
         const data = await res.json();
         throw new Error(data.message || 'Login failed');
-      }
-
-      const data = await res.json();
-
-      // Set cookies
-      document.cookie = `admin_access_token=${data.accessToken}; Path=/; Max-Age=900; SameSite=Lax`;
-      document.cookie = `admin_refresh_token=${data.refreshToken}; Path=/; Max-Age=2592000; SameSite=Lax`;
-
-      // Check if user is admin
-      if (data.user?.role !== 'admin') {
-        // Clear cookies
-        document.cookie = 'admin_access_token=; Path=/; Max-Age=0';
-        document.cookie = 'admin_refresh_token=; Path=/; Max-Age=0';
-        throw new Error('Admin access required');
       }
 
       window.location.href = '/';
